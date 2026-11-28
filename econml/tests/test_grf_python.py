@@ -1,6 +1,7 @@
 # Copyright (c) PyWhy contributors. All rights reserved.
 # Licensed under the MIT License.
 
+import os
 import unittest
 import numpy as np
 import pandas as pd
@@ -707,9 +708,12 @@ class TestGRFPython(unittest.TestCase):
         pred1 = forest.predict(X)
 
         joblib.dump(forest, 'forest.jbl')
-        loaded_forest = joblib.load('forest.jbl')
-        np.testing.assert_equal(loaded_forest.n_estimators, forest.n_estimators)
-        np.testing.assert_allclose(loaded_forest.predict(X), pred1)
+        try:
+            loaded_forest = joblib.load('forest.jbl')
+            np.testing.assert_equal(loaded_forest.n_estimators, forest.n_estimators)
+            np.testing.assert_allclose(loaded_forest.predict(X), pred1)
+        finally:
+            os.remove('forest.jbl')
 
     def test_fit_predict_shape_consistency(self,):
         # test that the prediction methods return an output whose shape matches the shape of the
