@@ -4,7 +4,7 @@
 import numpy as np
 import unittest
 from sklearn.exceptions import DataConversionWarning
-from sklearn.linear_model import LinearRegression
+from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import PolynomialFeatures
 from econml.metalearners import SLearner, TLearner, XLearner, DomainAdaptationLearner
@@ -96,6 +96,33 @@ class TestMetalearners(unittest.TestCase):
         for te_type in ["const", "heterogeneous"]:
             for multi_y in [False, True]:
                 self._test_te(DA_learner, T0=3, T1=5, tol=0.5, te_type=te_type, multi_y=multi_y)
+
+    def test_refit_with_different_number_of_treatments(self):
+        """Construction and refitting leave the supplied model specifications intact."""
+        X, T, Y = self.heterogeneous_te_data
+        model = LinearRegression()
+        propensity = LogisticRegression()
+        learners = [
+            (TLearner, dict(models=model)),
+            (SLearner, dict(overall_model=model)),
+            (XLearner, dict(models=model, cate_models=model, propensity_model=propensity)),
+            (DomainAdaptationLearner, dict(models=model, final_models=model, propensity_model=propensity)),
+        ]
+        binary = T != 5
+        for learner_type, specs in learners:
+            with self.subTest(learner=learner_type.__name__):
+                learner = learner_type(**specs)
+                for name, spec in specs.items():
+                    self.assertIs(getattr(learner, name), spec)
+                learner.fit(Y, T, X=X)
+                learner.fit(Y[binary], T[binary], X=X[binary])
+                for name, spec in specs.items():
+                    self.assertIs(getattr(learner, name), spec)
+                fresh = learner_type(**specs).fit(Y[binary], T[binary], X=X[binary])
+                np.testing.assert_allclose(learner.effect(self.X_test, T0=1, T1=3),
+                                           fresh.effect(self.X_test, T0=1, T1=3))
+        self.assertFalse(hasattr(model, 'coef_'))
+        self.assertFalse(hasattr(propensity, 'coef_'))
 
     def _test_te(self, learner_instance, T0, T1, tol, te_type="const", multi_y=False):
         if te_type not in ["const", "heterogeneous"]:

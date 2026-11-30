@@ -102,11 +102,13 @@ jobs:
     - name: Setup Python
       uses: actions/setup-python@v6
       with:
-        python-version: '3.9'
+        python-version: '3.12'
     - name: Ensure latest pip and setuptools
       run: python -m pip install --upgrade pip && pip install --upgrade setuptools
     - name: Run Ruff
       run: 'pip install ruff && ruff check'
+    - name: Test workflow helpers
+      run: python -m pip install pytest pyyaml tomli packaging && python -m pytest .github/workflows/tests/ -q -o addopts=""
 
   notebooks:
     name: Run notebooks
@@ -204,7 +206,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
         kind: [serial, other, dml, main, treatment, ray]
         exclude:
           # Serial tests fail randomly on mac sometimes, so we don't run them there
@@ -237,6 +239,7 @@ jobs:
             opts: '-m "ray"'
             extras: "[ray]"
       fail-fast: false    
+    # Python 3.9 is unavailable on Ubuntu 26.04; retain it on 24.04 for the release.
     runs-on: ${{ matrix.os }}
     env:
       id_string: ${{ matrix.os }}-${{ matrix.python-version }}-${{ matrix.kind }}
@@ -315,7 +318,7 @@ jobs:
       matrix:
         kind: [tests]
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
         include:
           # assign extras to all combinations
           - extras: "[plt,dowhy,ray]"
@@ -335,6 +338,7 @@ jobs:
             python-version: '3.12'
             extras: "[plt,dowhy]"
       fail-fast: false
+    # Match the test runners without changing matrix labels used by LKG artifacts.
     runs-on: ${{ matrix.os }}
     steps:
     - name: Checkout repository
