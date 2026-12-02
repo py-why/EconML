@@ -64,6 +64,52 @@ For instance:
     intrp.plot(feature_names=['A', 'B', 'C'], fontsize=12)
 
 
+Evaluating a fixed policy
+-------------------------
+
+How much would a proposed assignment rule improve outcomes over the current rule?
+Evaluate both policies on independent observations with
+:func:`~econml.policy.policy_value_difference`. The policies may assign a single
+action to each person or randomize between actions. For example, the following
+evaluation compares an 80% rollout of a targeting rule to always assigning control.
+
+.. testcode:: policy_evaluation
+
+    import numpy as np
+    from sklearn.linear_model import LinearRegression, LogisticRegression
+    from econml.policy import policy_value_difference
+    from econml.validate import DRTester
+
+    rng = np.random.default_rng(41)
+    X = rng.uniform(-1, 1, size=(600, 1))
+    treatment = rng.integers(0, 3, size=len(X))
+    y = X[:, 0] * ((treatment == 1).astype(float) - (treatment == 2)) + rng.normal(size=len(X))
+
+    tester = DRTester(model_regression=LinearRegression(),
+                      model_propensity=LogisticRegression(), cate=None)
+    tester.fit_nuisance(X, treatment, y)
+    policy = np.column_stack((np.full(len(X), 0.2), 0.8 * (X[:, 0] >= 0), 0.8 * (X[:, 0] < 0)))
+    result = policy_value_difference(tester.dr_val_, policy, reference_policy=np.zeros(len(X), dtype=int))
+    gain, (lower, upper) = result.point_estimate, result.conf_int()
+
+With action-specific doubly robust rewards :math:`\Gamma_a` [Dudik2014]_,
+the paired gain for a person with covariates :math:`X_i` is
+
+.. math::
+
+    g_i = \sum_{a=1}^{K-1} (\pi_a(X_i) - \pi^{\mathrm{ref}}_a(X_i))
+                           (\Gamma_{ia} - \Gamma_{i0}).
+
+Because both distributions sum to one, the shared control reward cancels. The
+mean gain estimates the difference in policy value. With target-population weights
+:math:`w_i`, the estimate is :math:`\hat\Delta=\sum_i w_i g_i / \sum_i w_i`.
+The standard error uses the variation of :math:`w_i(g_i-\hat\Delta)/\bar w`
+across positive-weight observations and accounts for the shared rewards. Keep
+all policy training and selection separate from the evaluation data, including
+the choice of rollout fraction. Use out-of-fold or independently fitted
+predictions for the outcome and treatment models when constructing the scores.
+
+
 SHAP
 ----
 

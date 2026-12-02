@@ -125,6 +125,7 @@ Policy Learning
     econml.policy.DRPolicyTree
     econml.policy.PolicyForest
     econml.policy.PolicyTree
+    econml.policy.policy_value_difference
 
 .. _interpreters_api:
 
