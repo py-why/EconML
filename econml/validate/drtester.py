@@ -1,3 +1,4 @@
+from numbers import Real
 from typing import Tuple, Union, List
 
 import numpy as np
@@ -5,10 +6,12 @@ import pandas as pd
 import scipy.stats as st
 from sklearn.model_selection import check_cv
 from sklearn.model_selection import cross_val_predict, StratifiedKFold, KFold
+from sklearn.utils.validation import check_array
 from econml._lazy import _LazyModule
 from econml.utilities import check_input_arrays, deprecated, add_constant
-from .results import CalibrationEvaluationResults, BLPEvaluationResults, UpliftEvaluationResults, EvaluationResults
-from .utils import calculate_dr_outcomes, calc_uplift
+from .results import (CalibrationEvaluationResults, BLPEvaluationResults, UpliftEvaluationResults,
+                      QiniComparisonResults, EvaluationResults)
+from .utils import calculate_dr_outcomes, calc_uplift, _paired_qini
 
 _statsmodels_api = _LazyModule("statsmodels.api")  # lazy: only needed for evaluate_blp()
 
@@ -594,6 +597,72 @@ class DRTester:
         )
 
         return self.uplift_res
+
+    def compare_qini(self, scores, reference_scores, *, alpha=0.05, sample_weight=None):
+        """
+        Compare two fixed treatment rankings on the same validation observations.
+
+        The full-range Qini coefficient averages excess treatment benefit over all
+        fractions treated. The paired difference is positive when the first ranking
+        prioritizes treatment more effectively. Ties receive average rank.
+
+        Parameters
+        ----------
+        scores, reference_scores : array-like of shape (n_val, n_treatments - 1)
+            Priority scores in the row order passed to `fit_nuisance`. Higher scores
+            prioritize treatment. Supply one column per non-control treatment in
+            ascending treatment order. For binary treatment a vector also suffices.
+            Learn both rules independently of the validation outcomes.
+        alpha : float, default 0.05
+            Significance level for each two-sided normal confidence interval.
+        sample_weight : array-like of shape (n_val,), optional
+            Nonnegative evaluation weights based on pre-treatment information, defining
+            the target population. Each pair receives the product of its weights.
+            Zero-weight rows are excluded and
+            at least three positive-weight rows are required for jackknife inference.
+
+        Returns
+        -------
+        QiniComparisonResults
+            Per-treatment Qini estimates for both rules, their difference, its
+            paired standard error and pointwise confidence interval.
+
+        Notes
+        -----
+        Uses the held-out doubly robust outcomes from `fit_nuisance`. Standard
+        errors use a paired delete-one jackknife over independent evaluation units.
+        Inference is conditional on the fitted rules and assumes overlap and
+        sufficiently accurate nuisance estimates. Normal inference requires that
+        no single row dominates asymptotically. Weights describe the relative
+        contribution of each independent unit in the target population.
+        """
+        if not hasattr(self, 'dr_val_'):
+            raise ValueError("Call fit_nuisance before comparing Qini coefficients.")
+        if not isinstance(alpha, Real) or not 0 < alpha < 1:
+            raise ValueError("alpha must be a number strictly between zero and one.")
+
+        outcomes = check_array(self.dr_val_, dtype=float)
+        rankings = []
+        for name, values in [('scores', scores), ('reference_scores', reference_scores)]:
+            values = check_array(values, ensure_2d=False)
+            if values.ndim == 1:
+                values = values[:, None]
+            if values.shape != outcomes.shape:
+                raise ValueError(f"{name} must have one row per validation observation and one column per "
+                                 f"non-control treatment; expected {outcomes.shape}, got {values.shape}.")
+            rankings.append(values)
+
+        weights = np.ones(len(outcomes)) if sample_weight is None else check_array(
+            sample_weight, dtype=float, ensure_2d=False)
+        if weights.shape != (len(outcomes),) or np.any(weights < 0):
+            raise ValueError("sample_weight must be a nonnegative vector with one entry per validation observation.")
+        keep = weights > 0
+        if np.count_nonzero(keep) < 3:
+            raise ValueError("Qini comparison requires at least three positive-weight observations.")
+        weights = weights[keep]
+        estimates = [_paired_qini(outcome, score, reference, weights)
+                     for outcome, score, reference in zip(outcomes[keep].T, rankings[0][keep].T, rankings[1][keep].T)]
+        return QiniComparisonResults(self.treatments[1:], *np.asarray(estimates).T, alpha=alpha)
 
     def evaluate_all(
         self,

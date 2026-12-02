@@ -124,3 +124,54 @@ def calc_uplift(
     })
 
     return coeff, coeff_stderr, curve_df
+
+
+def _integer_units(values):
+    """Express finite binary floats as integer multiples of their finest common unit."""
+    ratios = [float(value).as_integer_ratio() for value in values]
+    denominator = max(d for _, d in ratios)  # All denominators are powers of two.
+    return np.array([n * (denominator // d) for n, d in ratios], dtype=object), denominator
+
+
+def _qini_row_sums(outcomes, scores, weights):
+    """Sum incident pair kernels in integer units, omitting the common factor 1/4."""
+    order = np.argsort(scores, kind='stable')
+    sorted_scores = scores[order]
+    starts = np.r_[0, np.flatnonzero(sorted_scores[1:] != sorted_scores[:-1]) + 1]
+    sizes = np.diff(np.r_[starts, len(scores)])
+
+    def rank_balance(values):
+        # Weight below the tied group minus weight above it.
+        groups = np.add.reduceat(values[order], starts)
+        return np.repeat(2 * np.cumsum(groups) - groups - np.sum(groups), sizes)
+
+    rows = np.empty_like(weights)
+    rows[order] = weights[order] * (outcomes[order] * rank_balance(weights) - rank_balance(weights * outcomes))
+    return rows
+
+
+def _paired_qini(outcomes, scores, reference, weights):
+    """Estimate two Qini coefficients and jackknife their paired difference."""
+    # Identically ranked extreme effects can dwarf the contrast of interest.
+    # Accumulate in exact binary units so common pairs cancel before rounding,
+    # including when a delete-one replicate removes most of the weight.
+    outcomes, outcome_denominator = _integer_units(outcomes)
+    weights, _ = _integer_units(weights)
+    first = _qini_row_sums(outcomes, scores, weights)
+    second = _qini_row_sums(outcomes, reference, weights)
+    row_mass = weights * (np.sum(weights) - weights)
+    mass = np.sum(row_mass)
+    row_diff = first - second
+    numerator = np.sum(row_diff)
+    denominator = 4 * outcome_denominator * mass
+
+    # Totals count each pair at both endpoints. Deleting i removes twice its
+    # incident sum. Form the change from the full estimate as one ratio.
+    changes = np.asarray(2 * (numerator * row_mass - mass * row_diff)
+                         / (denominator * (mass - 2 * row_mass)), dtype=float)
+    scale = np.max(np.abs(changes))
+    if scale:
+        changes /= scale
+    n = len(weights)
+    se = np.sqrt((n - 1) / n) * np.linalg.norm(changes - changes.mean()) * scale
+    return np.sum(first) / denominator, np.sum(second) / denominator, numerator / denominator, se
