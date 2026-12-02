@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+from scipy.special import ndtri_exp
 
 from typing import List, Dict, Any
 
@@ -245,6 +246,44 @@ class UpliftEvaluationResults:
             )
 
         return fig
+
+
+class QiniComparisonResults:
+    """
+    Paired Qini comparison for each non-control treatment against control.
+
+    Parameters
+    ----------
+    treatments : array-like
+        Labels of the non-control treatments.
+    qini, reference_qini : array-like
+        Full-range Qini coefficients of the candidate and reference rules.
+    difference, stderr : array-like
+        Difference between the coefficients and its paired standard error.
+    alpha : float
+        Significance level of each two-sided confidence interval.
+    """
+
+    def __init__(self, treatments, qini, reference_qini, difference, stderr, *, alpha):
+        self.treatments = treatments
+        self.qini = qini
+        self.reference_qini = reference_qini
+        self.difference = difference
+        self.stderr = stderr
+        self.alpha = alpha
+
+    def summary(self):
+        """Return a dataframe of coefficients, differences, standard errors and confidence bounds."""
+        margin = -ndtri_exp(np.log(self.alpha) - np.log(2)) * self.stderr
+        return pd.DataFrame({
+            'treatment': self.treatments,
+            'qini': self.qini,
+            'reference_qini': self.reference_qini,
+            'difference': self.difference,
+            'se': self.stderr,
+            'ci_lower': self.difference - margin,
+            'ci_upper': self.difference + margin,
+        })
 
 
 class EvaluationResults:

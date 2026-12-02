@@ -148,6 +148,7 @@ CATE Validation
     econml.validate.DRTester
     econml.validate.BLPEvaluationResults
     econml.validate.CalibrationEvaluationResults
+    econml.validate.QiniComparisonResults
     econml.validate.UpliftEvaluationResults
     econml.validate.EvaluationResults
 
