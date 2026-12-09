@@ -1456,7 +1456,7 @@ class CausalAnalysis:
 
         Parameters
         ----------
-        X : array_like
+        Xtest : array_like
             Features
         feature_index
             Index of the feature to be considered as treament
@@ -1499,7 +1499,7 @@ class CausalAnalysis:
 
         Parameters
         ----------
-        X : array_like
+        Xtest : array_like
             Features
         feature_index
             Index of the feature to be considered as treament
@@ -1548,7 +1548,7 @@ class CausalAnalysis:
 
         Parameters
         ----------
-        X : array_like
+        Xtest : array_like
             Features
         feature_index
             Index of the feature to be considered as treament
@@ -1582,7 +1582,7 @@ class CausalAnalysis:
 
         Parameters
         ----------
-        X : array_like
+        Xtest : array_like
             Features
         feature_index
             Index of the feature to be considered as treament
