@@ -1206,8 +1206,9 @@ class EmpiricalInferenceResults(InferenceResults):
             the corresponding singleton dimensions in the output will be collapsed
             (e.g. if both are vectors, then the output of this method will also be a vector)
         """
-        pvalues = np.minimum((self.pred_dist <= value).sum(axis=0),
-                             (self.pred_dist >= value).sum(axis=0)) / self.pred_dist.shape[0]
+        # two-sided p-value, consistent with conf_int and with NormalInferenceResults.pvalue
+        pvalues = np.minimum(1, 2 * np.minimum((self.pred_dist <= value).sum(axis=0),
+                                               (self.pred_dist >= value).sum(axis=0)) / self.pred_dist.shape[0])
         # in the degenerate case where every point in the distribution is equal to the value tested, return nan
         return np.where(np.all(self.pred_dist == value, axis=0), np.nan, pvalues)
 

@@ -310,6 +310,21 @@ class TestInference(unittest.TestCase):
             coef_rows = np.asarray(summary_results.tables[0].data)[1:, 0]
             np.testing.assert_array_equal(coef_rows, fnames)
 
+    def test_empirical_pvalue_is_two_sided(self):
+        """The empirical p-value must be two-sided, so that it agrees with the percentile confidence interval."""
+        pred_dist = np.arange(1.0, 101.0).reshape(-1, 1)  # 100 samples of one coefficient
+        inf = EmpiricalInferenceResults(d_t=1, d_y=1, pred=np.array([50.5]), pred_dist=pred_dist,
+                                        inf_type='coefficient')
+        # 3 of 100 samples lie at or below 3.5, so the two-sided p-value is 0.06
+        np.testing.assert_allclose(inf.pvalue(3.5), [0.06])
+        np.testing.assert_allclose(inf.pvalue(97.5), [0.06])
+        # 3.5 lies inside the 95% interval, so it must not be rejected at the 5% level
+        lower, upper = inf.conf_int(alpha=0.05)
+        assert lower[0] < 3.5 < upper[0]
+        assert inf.pvalue(3.5)[0] > 0.05
+        # a value at the center of the distribution has p-value 1
+        np.testing.assert_allclose(inf.pvalue(50.5), [1.0])
+
     def test_degenerate_cases(self):
         """Test that we return the correct values when our distribution doesn't vary."""
         predictions = np.array([[1, 0], [1, 1]])  # first component is always 1
