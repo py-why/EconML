@@ -463,9 +463,6 @@ class PolicyForest(BaseEnsemble, metaclass=ABCMeta):
         X : {array_like} of shape (n_samples, n_features)
             The input samples. Internally, it will be converted to
             ``dtype=np.float64``.
-        check_input : bool, default True
-            Allow to bypass several input checking.
-            Don't use this parameter unless you know what you do.
 
         Returns
         -------

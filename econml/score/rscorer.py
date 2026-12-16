@@ -129,7 +129,7 @@ class RScorer:
 
         Parameters
         ----------
-        Y: (n × d_y) matrix or vector of length n
+        y: (n × d_y) matrix or vector of length n
             Outcomes for each sample
         T: (n × dₜ) matrix or vector of length n
             Treatments for each sample
