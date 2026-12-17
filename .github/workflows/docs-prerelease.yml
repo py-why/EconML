@@ -1,0 +1,23 @@
+name: Publish main documentation
+run-name: Publish docs - ${{ github.repository }} - prerelease
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/publish-documentation.yml
+    with:
+      publish: true
+      publication: prerelease
+      ref: ${{ github.sha }}
+      use_lkg: true
+      run_doctests: true
