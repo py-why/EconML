@@ -32,7 +32,8 @@ from sklearn.preprocessing import LabelEncoder, PolynomialFeatures
 from sklearn.utils import check_random_state, indexable
 from sklearn.utils.validation import _num_samples
 
-from .linear_model import WeightedLassoCVWrapper, WeightedLassoWrapper
+from .linear_model import (WeightedLasso, WeightedLassoCVWrapper, WeightedLassoWrapper,
+                           WeightedMultiTaskLasso, WeightedMultiTaskLassoCV)
 
 
 def _split_weighted_sample(self, X, y, sample_weight, is_stratified=False):
@@ -458,13 +459,14 @@ def _to_logisticRegression(model: LogisticRegressionCV):
     return lr, best_scores[0]
 
 
-def _convert_linear_regression(model, new_cls, extra_attrs=["positive"]):
+def _convert_linear_regression(model, new_cls, extra_attrs=()):
     new_model = _convert_linear_model(model, new_cls)
     _copy_to(model, new_model, ["alpha"], True)
+    _copy_to(model, new_model, extra_attrs)
     return new_model
 
 
-def _to_elasticNet(model: ElasticNetCV, args, kwargs, is_lasso=False, cls=None, extra_attrs=[]):
+def _to_elasticNet(model: ElasticNetCV, args, kwargs, is_lasso=False, cls=None, extra_attrs=()):
     # Retain the fast R^2 approximation: mse_path_ already averages squared errors over
     # outputs, so normalize by the mean of the per-output variances. Pooling outputs
     # would incorrectly count differences between their means as target variation.
@@ -476,9 +478,15 @@ def _to_elasticNet(model: ElasticNetCV, args, kwargs, is_lasso=False, cls=None, 
     # The denominator also remains unweighted when CV uses sample weights.
     y = signature(model.fit).bind(*args, **kwargs).arguments["y"]
     cls = cls or (Lasso if is_lasso else ElasticNet)
-    new_model = _convert_linear_regression(model, cls, extra_attrs + ['selection', 'warm_start', 'dual_gap_',
-                                                                      'tol', 'max_iter', 'random_state', 'n_iter_',
-                                                                      'copy_X'])
+    attrs = list(extra_attrs) + ['selection', 'dual_gap_', 'tol', 'max_iter', 'random_state', 'n_iter_', 'copy_X']
+    if isinstance(model, WeightedLassoCVWrapper):
+        inner_cls = WeightedMultiTaskLasso if isinstance(model.model, WeightedMultiTaskLassoCV) else WeightedLasso
+        new_model = cls()
+        new_model.model = _convert_linear_regression(model.model, inner_cls, attrs)
+        new_model._needs_unravel = model._needs_unravel
+        _copy_to(model, new_model, new_model._post_fit_attrs)
+    else:
+        new_model = _convert_linear_regression(model, cls, attrs)
     if not is_lasso:
         # l1 ratio doesn't apply to Lasso, only ElasticNet
         _copy_to(model, new_model, ["l1_ratio"], True)
@@ -488,8 +496,11 @@ def _to_elasticNet(model: ElasticNetCV, args, kwargs, is_lasso=False, cls=None, 
     return new_model, r2
 
 
-def _to_ridge(model, cls=Ridge, extra_attrs=["positive"]):
-    ridge = _convert_linear_regression(model, cls, extra_attrs + ["_normalize", "solver"])
+def _to_ridge(model, cls=Ridge, extra_attrs=()):
+    ridge = _convert_linear_regression(model, cls, extra_attrs)
+    # In scikit-learn >= 1.8 RidgeClassifier.classes_ is a fitted attribute rather than a property.
+    if not isinstance(getattr(cls, "classes_", None), property) and hasattr(model, "classes_"):
+        ridge.classes_ = model.classes_
     best_score = model.best_score_
     return ridge, best_score
 
@@ -513,12 +524,12 @@ class SklearnCVSelector(SingleModelSelector):
     @staticmethod
     def _model_mapping():
         return {LogisticRegressionCV: lambda model, _args, _kwargs: _to_logisticRegression(model),
-                ElasticNetCV: lambda model, args, kwargs: _to_elasticNet(model, args, kwargs),
+                ElasticNetCV: lambda model, args, kwargs: _to_elasticNet(model, args, kwargs,
+                                                                         extra_attrs=["positive"]),
                 LassoCV: lambda model, args, kwargs: _to_elasticNet(model, args, kwargs, True, None, ["positive"]),
                 RidgeCV: lambda model, _args, _kwargs: _to_ridge(model),
                 RidgeClassifierCV: lambda model, _args, _kwargs: _to_ridge(model, RidgeClassifier,
-                                                                           ["positive", "class_weight",
-                                                                            "_label_binarizer"]),
+                                                                           ["class_weight", "_label_binarizer"]),
                 MultiTaskElasticNetCV: lambda model, args, kwargs: _to_elasticNet(model, args, kwargs,
                                                                                   False, MultiTaskElasticNet,
                                                                                   extra_attrs=[]),

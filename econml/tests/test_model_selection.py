@@ -13,9 +13,113 @@ from sklearn.model_selection import GridSearchCV, KFold, RandomizedSearchCV
 from sklearn.preprocessing import PolynomialFeatures
 from econml.dml import LinearDML
 from econml.sklearn_extensions.linear_model import WeightedLassoCVWrapper
-from econml.sklearn_extensions.model_selection import get_selector
+from econml.sklearn_extensions.model_selection import SklearnCVSelector, get_selector
 from econml.utilities import MultiModelWrapper
 from econml.dr import LinearDRLearner
+
+
+@pytest.mark.parametrize("model,multi_output", [
+    (LassoCV(positive=True, max_iter=2500, tol=1e-5, selection="random", random_state=7, copy_X=False), False),
+    (ElasticNetCV(positive=True, max_iter=2500, tol=1e-5, selection="random", random_state=7, copy_X=False), False),
+    (MultiTaskLassoCV(max_iter=2500, tol=1e-5, selection="random", random_state=7, copy_X=False), True),
+    (MultiTaskElasticNetCV(max_iter=2500, tol=1e-5, selection="random", random_state=7, copy_X=False), True),
+])
+def test_sklearn_cv_selector_preserves_elastic_net_hyperparameters(model, multi_output):
+    """Ensure SklearnCVSelector preserves configured hyperparameters and fitted state on conversion."""
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(120, 3))
+    y_1d = -2.0 * X[:, 0] + rng.normal(scale=0.1, size=120)
+    y = np.column_stack([y_1d, 1.5 * X[:, 1] + rng.normal(scale=0.1, size=120)]) if multi_output else y_1d
+    folds = list(KFold(3).split(X))
+
+    selector = SklearnCVSelector(model)
+    selector.train(True, folds, X, y)
+    best = selector.best_model
+
+    assert best.max_iter == 2500
+    assert best.tol == 1e-5
+    assert best.selection == "random"
+    assert best.random_state == 7
+    assert best.copy_X is False
+    np.testing.assert_allclose(best.dual_gap_, selector.searcher.dual_gap_)
+    assert best.n_iter_ == selector.searcher.n_iter_
+    np.testing.assert_allclose(selector.predict(X[:10]), selector.searcher.predict(X[:10]))
+    np.testing.assert_allclose(selector.score(X, y), selector.searcher.score(X, y))
+
+    if not multi_output:
+        assert best.positive is True
+        selector.train(False, None, X, y)
+        assert best.positive is True
+        assert np.all(best.coef_ >= 0)
+    else:
+        selector.train(False, None, X, y)
+        assert best.max_iter == 2500
+
+
+@pytest.mark.parametrize("n_classes", [2, 3])
+def test_sklearn_cv_selector_ridge_classifier_preserves_state(n_classes):
+    """Ensure converted RidgeClassifierCV keeps class_weight, _label_binarizer, and classes_."""
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(120, 3))
+    y = (X[:, 0] > 0).astype(int) if n_classes == 2 else np.digitize(X[:, 0], [-0.4, 0.4])
+    folds = list(KFold(3).split(X))
+
+    selector = SklearnCVSelector(RidgeClassifierCV(class_weight="balanced"))
+    selector.train(True, folds, X, y)
+    best = selector.best_model
+
+    assert best.class_weight == "balanced"
+    np.testing.assert_array_equal(best.classes_, selector.searcher.classes_)
+    np.testing.assert_array_equal(selector.predict(X), selector.searcher.predict(X))
+    np.testing.assert_allclose(selector.score(X, y), selector.searcher.score(X, y))
+
+    selector.train(False, None, X, y)
+    assert best.class_weight == "balanced"
+    assert selector.predict(X[:5]).shape == (5,)
+
+
+@pytest.mark.parametrize("target_kind", ["1d", "2d_single", "2d_multi"])
+def test_sklearn_cv_selector_weighted_lasso_wrapper_preserves_state(target_kind):
+    """Ensure converted WeightedLassoCVWrapper can predict/score immediately and keeps params on refit."""
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(120, 3))
+    y_1d = 2.0 * X[:, 0] + rng.normal(scale=0.1, size=120)
+    if target_kind == "1d":
+        y = y_1d
+    elif target_kind == "2d_single":
+        y = y_1d[:, None]
+    else:
+        y = np.column_stack([y_1d, -1.5 * X[:, 1] + rng.normal(scale=0.1, size=120)])
+    sample_weight = rng.uniform(0.5, 2.0, size=len(X))
+    folds = list(KFold(3).split(X))
+
+    model = WeightedLassoCVWrapper(max_iter=2500, tol=1e-5, selection="random", random_state=7, copy_X=False)
+    selector = SklearnCVSelector(model)
+    selector.train(True, folds, X, y, sample_weight=sample_weight)
+    best = selector.best_model
+
+    assert best.max_iter == 2500
+    assert best.tol == 1e-5
+    assert best.selection == "random"
+    assert best.random_state == 7
+    assert best.copy_X is False
+    np.testing.assert_allclose(best.alpha, selector.searcher.alpha_)
+    np.testing.assert_allclose(best.dual_gap_, selector.searcher.dual_gap_)
+    assert best.n_iter_ == selector.searcher.n_iter_
+
+    pred_converted = selector.predict(X[:10])
+    pred_searcher = selector.searcher.predict(X[:10])
+    assert pred_converted.shape == pred_searcher.shape
+    np.testing.assert_allclose(pred_converted, pred_searcher)
+    np.testing.assert_allclose(selector.score(X, y), selector.searcher.score(X, y))
+
+    selector.train(False, None, X, y, sample_weight=sample_weight)
+    assert best.max_iter == 2500
+    assert best.tol == 1e-5
+    assert best.selection == "random"
+    assert best.random_state == 7
+    assert best.copy_X is False
+    assert selector.predict(X[:10]).shape == pred_searcher.shape
 
 
 @pytest.mark.parametrize("model,weighted", [
