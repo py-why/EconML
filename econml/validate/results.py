@@ -146,7 +146,7 @@ class UpliftEvaluationResults:
        Sequence of estimated QINI coefficient standard errors
 
     pvals: list or numpy array of floats
-       Sequence of estimated QINI coefficient p-values
+       Sequence of two-sided p-values for the QINI coefficient (H0: coefficient = 0)
 
     treatments: list or numpy array of floats
        Sequence of treatment labels

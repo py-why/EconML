@@ -287,6 +287,26 @@ class TestDRTester(unittest.TestCase):
         autoc_res = my_dr_tester.evaluate_uplift(Xval, Xtrain, metric='toc')
         self.assertLess(autoc_res.pvals[0], 0.05)
 
+    def test_uplift_pvalues_two_sided(self):
+        # a model that ranks units the wrong way round has a significantly negative QINI coefficient;
+        # the reported p-value should be the two-sided p-value of est / se
+        Xtrain, Dtrain, Ytrain, Xval, Dval, Yval = self._get_data(num_treatments=1)
+
+        class Backwards:
+            def effect(self, X, T0=0, T1=1):
+                return -X[:, 1]
+
+        tester = DRTester(
+            model_regression=GradientBoostingRegressor(),
+            model_propensity=RandomForestClassifier(),
+            cate=Backwards()
+        ).fit_nuisance(Xval, Dval, Yval, Xtrain, Dtrain, Ytrain)
+        for metric in ['qini', 'toc']:
+            res = tester.evaluate_uplift(Xval, Xtrain, metric=metric)
+            self.assertLess(res.params[0], 0)
+            z = res.params[0] / res.errs[0]
+            np.testing.assert_allclose(res.pvals[0], 2 * st.norm.sf(abs(z)))
+
     def test_dataframe_input(self):
         Xtrain, Dtrain, Ytrain, Xval, Dval, Yval = self._get_data(num_treatments=1)
 
