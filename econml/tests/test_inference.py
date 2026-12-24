@@ -537,6 +537,34 @@ class TestInference(unittest.TestCase):
                 np.testing.assert_array_almost_equal(bounds[0] * factor, bounds2[0])
                 np.testing.assert_array_almost_equal(bounds[1] * factor, bounds2[1])
 
+    def test_scale_population_summary(self):
+        Y, T, X, W = TestInference.Y, TestInference.T, TestInference.X, TestInference.W
+        Y2 = np.column_stack([Y, 2 * Y])
+        row_factor = np.arange(1, X.shape[0] + 1)
+        for y, row_factors in [(Y, row_factor), (Y2, row_factor.reshape(-1, 1))]:
+            est = LinearDML().fit(y, T, X=X, W=W)
+            for get_inf in [lambda: est.effect_inference(X), lambda: est.const_marginal_effect_inference(X)]:
+                # the exact standard error of the mean has no sample axis and scales with a constant factor
+                inf = get_inf()
+                summ = inf.population_summary()
+                stderr_mean, ci_mean = summ.stderr_mean, summ.conf_int_mean()
+                inf.scale(-10)
+                summ2 = inf.population_summary()
+                assert np.shape(summ2.stderr_mean) == np.shape(stderr_mean)
+                np.testing.assert_allclose(summ2.stderr_mean, 10 * stderr_mean)
+                np.testing.assert_allclose(summ2.conf_int_mean()[0], -10 * ci_mean[1])
+                np.testing.assert_allclose(summ2.conf_int_mean()[1], -10 * ci_mean[0])
+                assert "conservative" not in str(summ2)
+
+                # it is not known for a factor that varies by sample, so the conservative bound is used
+                inf = get_inf()
+                inf.scale(row_factors)
+                summ2 = inf.population_summary()
+                assert inf.mean_pred_stderr is None
+                assert np.shape(summ2.stderr_mean) == np.shape(stderr_mean)
+                np.testing.assert_allclose(summ2.stderr_mean, np.sqrt(np.mean(inf.stderr**2, axis=0)))
+                assert "conservative" in str(summ2)
+
     class _NoFeatNamesEst:
         def __init__(self, cate_est):
             self.cate_est = clone(cate_est, safe=False)

@@ -1119,7 +1119,15 @@ class NormalInferenceResults(InferenceResults):
         if self.pred_stderr is not None:
             self.pred_stderr = self.pred_stderr * np.abs(factor)
         if self.mean_pred_stderr is not None:
-            self.mean_pred_stderr = self.mean_pred_stderr * np.abs(factor)
+            # mean_pred_stderr has no sample axis, so it can only be rescaled by a factor that is the same for
+            # every sample; otherwise the exact standard error of the mean is unknown and the conservative
+            # bound based on pred_stderr has to be used instead
+            if np.ndim(factor) == 0:
+                self.mean_pred_stderr = self.mean_pred_stderr * np.abs(factor)
+            elif np.all(factor == factor[:1]):
+                self.mean_pred_stderr = self.mean_pred_stderr * np.abs(factor[0])
+            else:
+                self.mean_pred_stderr = None
 
     scale.__doc__ = InferenceResults.scale.__doc__
 
