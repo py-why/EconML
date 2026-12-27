@@ -370,6 +370,46 @@ class TestOrthoForest(unittest.TestCase):
                 lb, _ = est.marginal_effect_inference(1, X[:3]).conf_int()
                 assert lb.shape == (3,), "Marginal Effect interval dimension incorrect"
 
+    def test_random_state_makes_multiple_treatments_reproducible(self):
+        """A fixed random_state gives the same fit whatever the global numpy seed is."""
+        rng = np.random.RandomState(0)
+        n = 600
+        X = rng.uniform(-1, 1, size=(n, 3))
+        W = rng.normal(size=(n, 2))
+        T = np.column_stack([X[:, 0] + rng.normal(size=n), X[:, 1] + rng.normal(size=n)])
+        Y = (1 + 2 * X[:, 0]) * T[:, 0] + (1 - 2 * X[:, 2]) * T[:, 1] + rng.normal(size=n)
+
+        effects = []
+        for global_seed in [1, 2]:
+            np.random.seed(global_seed)
+            est = DMLOrthoForest(n_trees=4, max_depth=5, min_leaf_size=10,
+                                 model_T=Lasso(alpha=0.01), model_Y=Lasso(alpha=0.01),
+                                 random_state=123, n_jobs=1)
+            est.fit(Y, T, X=X, W=W)
+            effects.append(est.const_marginal_effect(X[:5]))
+
+        np.testing.assert_array_equal(effects[0], effects[1])
+
+    def test_random_state_makes_discrete_treatment_reproducible(self):
+        """A fixed random_state gives the same DROrthoForest fit whatever the global numpy seed is."""
+        rng = np.random.RandomState(0)
+        n = 600
+        X = rng.uniform(-1, 1, size=(n, 3))
+        W = rng.normal(size=(n, 2))
+        T = rng.randint(3, size=n)
+        Y = (1 + 2 * X[:, 0]) * (T == 1) + (1 - 2 * X[:, 2]) * (T == 2) + rng.normal(size=n)
+
+        effects = []
+        for global_seed in [1, 2]:
+            np.random.seed(global_seed)
+            est = DROrthoForest(n_trees=4, max_depth=5, min_leaf_size=10,
+                                propensity_model=LogisticRegression(), model_Y=Lasso(alpha=0.01),
+                                random_state=123, n_jobs=1)
+            est.fit(Y, T, X=X, W=W)
+            effects.append(est.const_marginal_effect(X[:5]))
+
+        np.testing.assert_array_equal(effects[0], effects[1])
+
     def test_nuisance_model_has_weights(self):
         """Test whether the correct exception is being raised if model_final doesn't have weights."""
 
