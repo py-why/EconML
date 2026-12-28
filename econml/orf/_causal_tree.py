@@ -235,7 +235,7 @@ class CausalTree:
                 # eta specifies how much weight to put on individual heterogeneity vs common heterogeneity
                 # across parameters. we give some benefit to individual heterogeneity factors for cases
                 # where there might be large discontinuities in some parameter as the conditioning set varies
-                eta = np.random.uniform(0.25, 1)
+                eta = self.random_state.uniform(0.25, 1)
                 # calculate the scalar score of each split by aggregating across the vector of scores
                 split_scores = np.max(spl_score, axis=0) * eta + np.mean(spl_score, axis=0) * (1 - eta)
 
