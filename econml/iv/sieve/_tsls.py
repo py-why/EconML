@@ -222,7 +222,7 @@ class SieveTSLS(BaseCateEstimator):
             Features for each sample
         W: (n × d_w) matrix, optional
             Controls for each sample
-        Z: (n × d_z) matrix, optional
+        Z: (n × d_z) matrix
             Instruments for each sample
         inference: str, :class:`.Inference` instance, or None
             Method for performing inference.  This estimator supports 'bootstrap'

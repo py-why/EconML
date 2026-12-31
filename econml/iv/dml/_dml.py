@@ -506,7 +506,7 @@ class OrthoIV(LinearModelFinalCateEstimatorMixin, _OrthoLearner):
             Outcomes for each sample
         T: (n, d_t) matrix or vector of length n
             Treatments for each sample
-        Z: (n, d_z) matrix, optional
+        Z: (n, d_z) matrix
             Instruments for each sample
         X:(n, d_x) matrix, optional
             Features for each sample
