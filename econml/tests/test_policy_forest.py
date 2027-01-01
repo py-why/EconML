@@ -9,7 +9,7 @@ import joblib
 from econml.policy import PolicyTree, PolicyForest
 from econml.policy import DRPolicyTree, DRPolicyForest
 from sklearn.utils import check_random_state
-from sklearn.preprocessing import PolynomialFeatures
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.model_selection import GroupKFold
 
@@ -166,6 +166,31 @@ class TestPolicyForest(unittest.TestCase):
     def test_drpolicy_forest(self,):
         self._test_policy_tree_internals(self._train_dr_policy_forest)
         self._test_policy_honesty(self._train_dr_policy_forest, dr=True)
+
+    def test_predict_uses_fitted_featurizer(self,):
+        """Test that predictions do not refit the featurizer on the data being predicted."""
+        X, y, _ = self._get_policy_data(1000, 1, 123)
+        groups = np.repeat(np.arange(X.shape[0]), 2)
+        T = np.tile([0, 1], X.shape[0])
+        # every row of X_test is above the training threshold, so treatment 1 is always best
+        X_test = np.array([[1.], [1.5], [2.], [2.5]])
+        for learner in [DRPolicyTree(model_regression=DummyRegressor(strategy='constant', constant=0),
+                                     model_propensity=DummyClassifier(strategy='uniform'),
+                                     featurizer=StandardScaler(), max_depth=2,
+                                     cv=GroupKFold(n_splits=2), random_state=123),
+                        DRPolicyForest(model_regression=DummyRegressor(strategy='constant', constant=0),
+                                       model_propensity=DummyClassifier(strategy='uniform'),
+                                       featurizer=StandardScaler(), max_depth=2, n_estimators=20, n_jobs=1,
+                                       cv=GroupKFold(n_splits=2), random_state=123)]:
+            with self.subTest(learner=type(learner).__name__):
+                learner.fit(y.flatten(), T, X=np.repeat(X, 2, axis=0), groups=groups)
+                value = learner.predict_value(X_test)
+                np.testing.assert_array_equal(learner.predict(X_test), np.ones(len(X_test)))
+                # the prediction for a row does not depend on the other rows
+                np.testing.assert_allclose(np.vstack([learner.predict_proba(x.reshape(1, -1)) for x in X_test]),
+                                           learner.predict_proba(X_test))
+                # predicting does not change the fitted learner
+                np.testing.assert_allclose(learner.predict_value(X_test), value)
 
     def test_subsampling(self,):
         # test that the subsampling scheme past to the trees is correct
