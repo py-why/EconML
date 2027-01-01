@@ -114,7 +114,7 @@ class _BaseDRPolicyLearner(PolicyLearner):
         """
         X, = check_input_arrays(X)
         if self.drlearner_.featurizer_ is not None:
-            X = self.drlearner_.featurizer_.fit_transform(X)
+            X = self.drlearner_.featurizer_.transform(X)
         return self.policy_model_.predict_proba(X)
 
     def predict(self, X):
