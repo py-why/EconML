@@ -210,3 +210,18 @@ class TestCateInterpreter(unittest.TestCase):
                     intrp.export_graphviz(**export_kwargs)
                 except AttributeError as e:
                     assert str(e).find("samples should") >= 0
+
+
+def test_cate_interpreter_plot_title():
+    plt = pytest.importorskip("matplotlib.pyplot")
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(100, 2))
+    T = rng.normal(size=100)
+    Y = X[:, 0] * T + rng.normal(size=100)
+    est = LinearDML(model_y=LinearRegression(), model_t=LinearRegression()).fit(Y, T, X=X)
+    intrp = SingleTreeCateInterpreter(max_depth=2).interpret(est, X)
+    fig, ax = plt.subplots()
+    intrp.plot(ax=ax, title="CATE tree")
+    assert ax.get_title() == "CATE tree"
+    plt.close(fig)
