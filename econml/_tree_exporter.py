@@ -423,7 +423,7 @@ class _CateTreeMPLExporter(_CateTreeMixin, _MPLExporter):
                  treatment_names=None,
                  max_depth=None,
                  filled=True, rounded=False, precision=3, fontsize=None):
-        super().__init__(include_uncertainty, uncertainty_level, title=None,
+        super().__init__(include_uncertainty, uncertainty_level, title=title,
                          feature_names=feature_names,
                          treatment_names=treatment_names,
                          max_depth=max_depth,
